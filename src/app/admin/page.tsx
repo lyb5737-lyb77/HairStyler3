@@ -7,6 +7,8 @@ import { collection, query, getDocs, updateDoc, doc, setDoc, getDoc, orderBy, on
 import { db } from "@/lib/firebase";
 import { ArrowLeft, Users, Settings, Image as ImageIcon, Search, Save, AlertTriangle, CheckCircle } from "lucide-react";
 import Link from 'next/link';
+import { SystemPromptManager } from "@/features/admin/SystemPromptManager";
+import { MessageSquare } from "lucide-react";
 
 // Types
 interface UserData {
@@ -34,7 +36,7 @@ const DEFAULT_SETTINGS: AppSettings = {
 export default function AdminPage() {
     const { user, isAdmin, isLoading } = useUserStore();
     const router = useRouter();
-    const [activeTab, setActiveTab] = useState<'users' | 'styles' | 'settings'>('users');
+    const [activeTab, setActiveTab] = useState<'users' | 'styles' | 'settings' | 'prompts'>('users');
 
     // User Management State
     const [users, setUsers] = useState<UserData[]>([]);
@@ -187,6 +189,15 @@ export default function AdminPage() {
                         </div>
                         {activeTab === 'settings' && <div className="absolute bottom-0 left-0 w-full h-0.5 bg-salon-gold" />}
                     </button>
+                    <button
+                        onClick={() => setActiveTab('prompts')}
+                        className={`pb-4 px-2 text-sm font-medium transition-colors relative ${activeTab === 'prompts' ? 'text-salon-gold' : 'text-gray-400 hover:text-white'}`}
+                    >
+                        <div className="flex items-center gap-2">
+                            <MessageSquare className="w-4 h-4" /> AI 프롬프트 관리
+                        </div>
+                        {activeTab === 'prompts' && <div className="absolute bottom-0 left-0 w-full h-0.5 bg-salon-gold" />}
+                    </button>
                 </div>
 
                 {/* Content Area */}
@@ -298,6 +309,7 @@ export default function AdminPage() {
                     {activeTab === 'settings' && (
                         <div className="max-w-md">
                             <h2 className="text-xl font-semibold mb-6">시스템 비용/지급 설정</h2>
+                            {/* ... existing settings content ... */}
                             <div className="space-y-6">
                                 <div>
                                     <label className="block text-sm text-gray-400 mb-2">신규 회원가입 지급 크레딧</label>
@@ -365,6 +377,11 @@ export default function AdminPage() {
                                 </div>
                             </div>
                         </div>
+                    )}
+
+                    {/* Prompts Tab */}
+                    {activeTab === 'prompts' && (
+                        <SystemPromptManager />
                     )}
                 </div>
             </main>

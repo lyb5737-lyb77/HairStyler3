@@ -27,8 +27,8 @@ export default function LoginPage() {
             if (err.code === 'auth/invalid-credential') {
                 setError("이메일 또는 비밀번호가 올바르지 않습니다.");
             } else {
-                setError("로그인 중 오류가 발생했습니다. 다시 시도해주세요.");
-                console.error(err);
+                setError(`로그인 오류: ${err.code} - ${err.message}`);
+                console.error("Login Error Details:", err);
             }
         } finally {
             setLoading(false);
@@ -36,7 +36,7 @@ export default function LoginPage() {
     };
 
     return (
-        <div className="min-h-screen bg-salon-black flex flex-col items-center justify-center p-4 relative overflow-hidden">
+        <div className="min-h-screen bg-salon-black flex flex-col items-center justify-center p-4 pb-32 relative overflow-hidden">
             {/* Blurred Background */}
             <div className="absolute inset-0 z-0">
                 <Image

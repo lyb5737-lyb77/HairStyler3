@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { Download, Mail, RotateCcw, CheckCircle } from "lucide-react";
+import { Download, Mail, RotateCcw, CheckCircle, Grid } from "lucide-react";
 import { useUserStore } from "@/store/useUserStore";
 import { useState, useEffect } from "react";
 
@@ -10,6 +10,22 @@ interface ResultComponentProps {
     description?: string | null;
     onReset: () => void;
     onReselect: () => void;
+}
+
+// Helper: Extract JSON from text if present
+function parseResultText(text?: string | null) {
+    if (!text) return null;
+    try {
+        const jsonMatch = text.match(/```json\n([\s\S]*?)\n```/);
+        if (jsonMatch && jsonMatch[1]) {
+            return JSON.parse(jsonMatch[1]);
+        }
+        // Fallback for raw JSON
+        if (text.trim().startsWith('{')) return JSON.parse(text);
+    } catch (e) {
+        return null;
+    }
+    return null;
 }
 
 export function ResultComponent({ resultImage, description, onReset, onReselect }: ResultComponentProps) {
@@ -25,6 +41,7 @@ export function ResultComponent({ resultImage, description, onReset, onReselect 
     // Debug logging
     useEffect(() => {
         console.log("[ResultComponent] Rendered with image:", resultImage);
+        console.log("[ResultComponent] Description (AI Debug Text):", description);
     }, [resultImage]);
 
     const handleDownload = async () => {
@@ -123,26 +140,49 @@ export function ResultComponent({ resultImage, description, onReset, onReselect 
                     />
 
                     {/* Overlay Label containing AI Text */}
-                    <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/90 via-black/60 to-transparent p-6 pt-24 text-center">
-                        <p className="text-salon-gold text-lg uppercase tracking-[0.2em] font-medium">Premium AI Styling</p>
-                    </div>
+                    {/* Overlay Label containing AI Text - Only show if valid metadata (JSON) exists */}
+                    {(() => {
+                        const metadata = parseResultText(description);
+                        if (metadata) {
+                            return (
+                                <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/90 via-black/60 to-transparent p-6 pt-24 text-center">
+                                    <div className="animate-fade-in-up">
+                                        <h3 className="text-white text-xl font-bold mb-1">{metadata.styleName || "AI Recommended Style"}</h3>
+                                        <div className="flex items-center justify-center gap-2 text-sm mb-2">
+                                            <span className="px-2 py-0.5 bg-salon-gold/20 text-salon-gold rounded border border-salon-gold/30">
+                                                {metadata.color || "Premium Color"}
+                                            </span>
+                                        </div>
+                                        <p className="text-gray-300 text-xs leading-relaxed max-w-xs mx-auto opacity-90">
+                                            "{metadata.reason}"
+                                        </p>
+                                    </div>
+                                </div>
+                            );
+                        }
+                        return null;
+                    })()}
                 </div>
             </div>
 
             {/* Bottom Controls */}
             <div className="h-20 bg-salon-black/50 backdrop-blur-md border-t border-white/5 flex items-center justify-between px-8">
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-2 md:gap-4">
                     <button
                         onClick={onReset}
-                        className="text-gray-400 hover:text-white flex items-center gap-2 px-4 py-2 hover:bg-white/5 rounded-lg transition-colors"
+                        className="text-gray-400 hover:text-white flex items-center gap-2 px-3 py-2 md:px-4 md:py-2 hover:bg-white/5 rounded-lg transition-colors"
+                        title="처음으로"
                     >
-                        <RotateCcw className="w-4 h-4" /> 처음으로
+                        <RotateCcw className="w-5 h-5 md:w-4 md:h-4" />
+                        <span className="hidden md:inline">처음으로</span>
                     </button>
                     <button
                         onClick={onReselect}
-                        className="text-white flex items-center gap-2 px-4 py-2 bg-white/10 hover:bg-white/20 rounded-lg transition-colors border border-white/10"
+                        className="text-white flex items-center gap-2 px-3 py-2 md:px-4 md:py-2 bg-white/10 hover:bg-white/20 rounded-lg transition-colors border border-white/10"
+                        title="스타일 다시 고르기"
                     >
-                        <RotateCcw className="w-4 h-4" /> 스타일 다시 고르기
+                        <Grid className="w-5 h-5 md:w-4 md:h-4" />
+                        <span className="hidden md:inline">스타일 다시 고르기</span>
                     </button>
                 </div>
 

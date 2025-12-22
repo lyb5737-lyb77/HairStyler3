@@ -6,7 +6,7 @@ import { UploadComponent } from "@/features/hair-fitting/UploadComponent";
 import { StyleSelector } from "@/features/hair-fitting/StyleSelector";
 import { ResultComponent } from "@/features/hair-fitting/ResultComponent";
 import { Scissors, LogOut } from "lucide-react";
-import { generateHairStyle } from "@/services/ai/hairStylingService";
+import { generateHairStyle, generateHairColor, recommendHairStyle } from "@/services/ai/hairStylingService";
 import { StylePreviewComponent } from "@/features/hair-fitting/StylePreviewComponent";
 import { ChangePasswordModal } from "@/components/ChangePasswordModal";
 import { GuideModal } from "@/features/hair-fitting/GuideModal";
@@ -89,32 +89,46 @@ export default function FittingPage() {
     };
 
     // Step 2: User Clicks "AI Execution" -> Run AI
+    // Step 2: User Clicks "AI Execution" -> Run AI
     const handleGenerate = async () => {
         console.log("[FittingPage] handleGenerate triggered");
-        console.log("[FittingPage] Current State:", { userImage: !!userImage, selectedStyle: !!selectedStyle });
+        // Check requirement based on mode
+        const mode = selectedStyle?.mode || 'style_transfer';
 
-        if (userImage && selectedStyle?.finalStyle) {
-            setIsGenerating(true);
-            try {
-                console.log("[FittingPage] Calling AI Service...");
-                // Call the AI Service (Simulated Imagen 3)
-                const result = await generateHairStyle(
+        if (!userImage) return;
+
+        // Validation per mode
+        if (mode === 'style_transfer' && !selectedStyle?.finalStyle) return;
+        if (mode === 'recommendation' && (!selectedStyle?.recGender || !selectedStyle?.recAge)) return;
+        if (mode === 'color_change' && !selectedStyle?.colorReference) return;
+
+        setIsGenerating(true);
+        try {
+            console.log("[FittingPage] Calling AI Service...", mode);
+            let result;
+
+            if (mode === 'recommendation') {
+                result = await recommendHairStyle(userImage, selectedStyle.recGender, selectedStyle.recAge);
+            } else if (mode === 'color_change') {
+                result = await generateHairColor(userImage, selectedStyle.colorReference, selectedStyle.colorDescription);
+            } else {
+                // Default Style Transfer
+                result = await generateHairStyle(
                     userImage,
                     selectedStyle.finalStyle.description || selectedStyle.finalStyle.name,
                     'HIGH_QUALITY',
                     selectedStyle.finalStyle.imageUrl
                 );
-                console.log("[FittingPage] AI Service Success. Result:", result);
-                setResultImage(result.imageUrl);
-                setResultDescription(result.description || null);
-                if (isMobile) setMobileStep(4);
-            } catch (error) {
-                console.error("[FittingPage] Generation failed", error);
-            } finally {
-                setIsGenerating(false);
             }
-        } else {
-            console.warn("[FittingPage] Cannot generate: Missing image or style");
+
+            console.log("[FittingPage] AI Service Success. Result:", result);
+            setResultImage(result.imageUrl);
+            setResultDescription(result.description || null);
+            if (isMobile) setMobileStep(4);
+        } catch (error) {
+            console.error("[FittingPage] Generation failed", error);
+        } finally {
+            setIsGenerating(false);
         }
     };
 
@@ -208,9 +222,9 @@ export default function FittingPage() {
                                     onComplete={handleStyleSelected}
                                 />
                             )}
-                            {mobileStep === 3 && selectedStyle?.finalStyle && (
+                            {mobileStep === 3 && selectedStyle && (
                                 <StylePreviewComponent
-                                    styleImage={selectedStyle.finalStyle.imageUrl}
+                                    styleImage={selectedStyle.finalStyle?.imageUrl || userImage}
                                     onReset={handleCancelStyle}
                                     onGenerate={handleGenerate}
                                 />
@@ -231,9 +245,9 @@ export default function FittingPage() {
 
                         {/* Left Panel: Upload -> Preview */}
                         <div className="h-full bg-glass-panel rounded-2xl border border-white/5 overflow-hidden relative flex flex-col">
-                            {selectedStyle?.finalStyle && userImage ? (
+                            {selectedStyle ? (
                                 <StylePreviewComponent
-                                    styleImage={selectedStyle.finalStyle.imageUrl}
+                                    styleImage={selectedStyle.finalStyle?.imageUrl || userImage} // Use userImage as preview for Rec mode (Before state)
                                     onReset={handleCancelStyle}
                                     onGenerate={handleGenerate}
                                 />

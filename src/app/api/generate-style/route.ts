@@ -1,8 +1,7 @@
-
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { NextResponse } from "next/server";
-import fs from "fs";
-import path from "path";
+import { getSystemPrompt } from "@/lib/promptUtils";
+import { fetchImageBuffer } from "@/lib/imageUtils";
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
 
@@ -18,20 +17,18 @@ export async function POST(req: Request) {
         }
 
         // --- DEBUG: LOG INPUTS ---
-        console.log(`[AI-DEBUG] Request ID: ${Date.now()}`);
-        console.log(`[AI-DEBUG] User Image Size: ${image.length}`);
-        console.log(`[AI-DEBUG] Style URL: ${styleReferenceUrl}`);
-        console.log(`[AI-DEBUG] Style Name: ${style}`);
+        console.log(`[AI-STYLE] Request ID: ${Date.now()}`);
+        console.log(`[AI-STYLE] Style Name: ${style}`);
         // -------------------------
 
-        let debugText = `Generated with ${model || 'Imagen 3'}. (Simulation Mode)`;
+        let debugText = `Generated with ${model || 'Gemini 2.5 Flash Image'}.`;
         let aiGeneratedImageUrl: string | null = null;
 
-        // --- VERIFY API KEY & GENERATE IMAGE/TEXT ---
+        // --- VERIFY API KEY & GENERATE IMAGE ---
         if (process.env.GEMINI_API_KEY) {
             try {
-                const modelName = "gemini-2.5-flash-image"; // User requested model
-                const aiModel = genAI.getGenerativeModel({ model: modelName });
+                const imgModelName = "gemini-2.5-flash-image";
+                const imageModel = genAI.getGenerativeModel({ model: imgModelName });
 
                 // Detect MIME type from user input if possible
                 const userMimeType = image.startsWith("data:") ? image.split(";")[0].split(":")[1] : "image/png";
@@ -48,23 +45,12 @@ export async function POST(req: Request) {
                 let styleImagePart = null;
                 if (styleReferenceUrl) {
                     try {
-                        let styleBuffer;
-                        if (styleReferenceUrl.startsWith("http")) {
-                            const response = await fetch(styleReferenceUrl);
-                            styleBuffer = Buffer.from(await response.arrayBuffer());
-                        } else {
-                            // Local file path (e.g., /images/samples/...)
-                            const publicPath = path.join(process.cwd(), 'public', styleReferenceUrl);
-                            if (fs.existsSync(publicPath)) {
-                                styleBuffer = fs.readFileSync(publicPath);
-                            }
-                        }
-
-                        if (styleBuffer) {
+                        const styleImageData = await fetchImageBuffer(styleReferenceUrl, req.headers.get("host"));
+                        if (styleImageData) {
                             styleImagePart = {
                                 inlineData: {
-                                    data: styleBuffer.toString('base64'),
-                                    mimeType: "image/png" // Assuming PNG/JPG
+                                    data: styleImageData.data,
+                                    mimeType: styleImageData.mimeType
                                 }
                             };
                         }
@@ -73,65 +59,33 @@ export async function POST(req: Request) {
                     }
                 }
 
-                // REFACTOR: Interleaved Structure for Maximum Clarity
-                const parts: any[] = [];
+                // --- GENERATE IMAGE (Directly use Image Model) ---
+                console.log("[AI-STYLE] Starting Image Generation with", imgModelName);
+                const genParts: any[] = [];
 
-                // 1. User Image with Label
-                parts.push({ text: "CONTEXT 1: userImagePart (Target Person)" });
-                parts.push(userImagePart);
+                // Add System Prompt
+                const basePrompt = await getSystemPrompt('style_transfer');
+                genParts.push({ text: `SYSTEM: ${basePrompt}` });
 
-                // 2. Style Image with Label (if exists)
+                // Add Inputs
+                genParts.push({ text: "CONTEXT 1: userImagePart (Target Person)" });
+                genParts.push(userImagePart);
+
                 if (styleImagePart) {
-                    parts.push({ text: "CONTEXT 2: styleImagePart (Hairstyle Reference)" });
-                    parts.push(styleImagePart);
+                    genParts.push({ text: "CONTEXT 2: styleImagePart (Hairstyle Reference)" });
+                    genParts.push(styleImagePart);
                 }
 
-                // 3. The Instruction Prompt
-                const promptText = `
-task: ULTRA-AGGRESSIVE HAIR SWAP
+                genParts.push({ text: `TASK: Apply the hairstyle from Context 2 (or style "${style}") to the person in Context 1. Maintain the face exactly. RETURN ONLY THE IMAGE.` });
 
-Input 1: Target Face
-
-Input 2: Target Hairstyle
-
-Action:
-
-IGNORE: Completely ignore the original hair from Input 1. Assume Input 1 is in a bald state.
-
-APPLY: Apply the hairstyle from Input 2 onto the target.
-
-MOLD: Shape the hair to fit the head perfectly, but DO NOT compromise the style's original form or volume.
-
-Strict Rules:
-
-HAIR PRIORITY: The result must look exactly like the hairstyle in Input 2. If you must choose between "facial naturalness" and "hair accuracy," prioritize HAIR ACCURACY.
-
-SLIGHT RETOUCHING: Maintain the facial features of Input 1 as much as possible, but adjust for clear skin texture and a bright facial tone.
-
-LENGTH ADJUSTMENT: If Input 1 is long, make it long; if short, make it short. Respect and reflect the original hair length of the target.
-
-BACKGROUND: Use a studio-style background with subtle blurring to ensure the focus remains entirely on the hairstyle.
-
-NO OUTPUT TEXT.
-`;
-                parts.push({ text: promptText });
-
-                const result = await aiModel.generateContent(parts);
+                const result = await imageModel.generateContent(genParts);
                 const response = result.response;
 
                 // --- DEBUG: LOG API RESPONSE DETAILS ---
-                console.log("[AI-DEBUG] Prompt Feedback:", response.promptFeedback);
                 if (response.candidates && response.candidates.length > 0) {
                     const cand = response.candidates[0];
-                    console.log("[AI-DEBUG] Finish Reason:", cand.finishReason);
-                    console.log("[AI-DEBUG] Safety Ratings:", cand.safetyRatings);
-                    console.log("[AI-DEBUG] Parts Count:", cand.content?.parts?.length);
-                } else {
-                    console.warn("[AI-DEBUG] No candidates returned!");
+                    console.log("[AI-STYLE] Finish Reason:", cand.finishReason);
                 }
-                // ----------------------------------------
-
-                const text = response.text();
 
                 // Parse for Inline Image Data
                 const candidates = response.candidates;
@@ -140,49 +94,34 @@ NO OUTPUT TEXT.
                         if ((part as any).inlineData && (part as any).inlineData.data) {
                             const mimeType = (part as any).inlineData.mimeType || "image/png";
                             aiGeneratedImageUrl = `data:${mimeType};base64,${(part as any).inlineData.data}`;
-                            console.log("[AI-REAL] Image generated successfully!");
-
-                            // Check if Output equals Input (Pass-through detection)
-                            if (aiGeneratedImageUrl) {
-                                const inputSize = base64Data.length;
-                                const outputData = aiGeneratedImageUrl.split(",")[1];
-                                const outputSize = outputData?.length || 0;
-
-                                console.log(`[AI-DEBUG] Input Size: ${inputSize}, Output Size: ${outputSize}`);
-
-                                if (Math.abs(inputSize - outputSize) < 100) {
-                                    console.warn("[AI-WARN] Output image size is nearly identical to input. Model likely returned original image.");
-                                    debugText += " (Warning: AI returned original image)";
-                                }
-                            }
+                            console.log("[AI-STYLE] Image generated successfully!");
                             break;
                         }
                     }
                 }
 
-                debugText = text;
-                console.log(`[AI-REAL] ${modelName} Response (Text):`, text);
+                // Text output (if any) usually empty for image model
+                const responseText = response.text();
+                if (responseText) {
+                    debugText = responseText;
+                }
 
             } catch (aiError: any) {
                 console.error("[AI-ERROR] Gemini Generation Failed:", aiError);
-                debugText = `⚠️ AI 오류: ${aiError.message || "알 수 없는 오류"}. (시뮬레이션 모드)`;
+                debugText = `⚠️ AI 오류: ${aiError.message || "알 수 없는 오류"}.`;
             }
         } else {
             console.warn("[AI-WARN] No GEMINI_API_KEY found.");
-            debugText = "⚠️ API 키가 감지되지 않았습니다. .env.local 파일을 확인하고 서버를 재시작해주세요.";
+            debugText = "⚠️ API 키가 감지되지 않았습니다.";
         }
-
-        console.log(`[AI-MOCK] Generating style: "${style}" using model: "${model || 'Imagen 3 (Simulated)'}"`);
 
         // Simulate processing delay for realism (if not real image)
         if (!aiGeneratedImageUrl) {
             await new Promise(resolve => setTimeout(resolve, 2500));
         }
 
-        // Fallback for simulation
+        // Fallback for simulation/error
         const simulatedResultUrl = styleReferenceUrl || "https://images.unsplash.com/photo-1560869713-7d0a29430803?w=800";
-
-        // Final decision: Real AI Image > Simulation
         const finalImageUrl = aiGeneratedImageUrl || simulatedResultUrl;
 
         return NextResponse.json({

@@ -206,14 +206,14 @@ export default function Home() {
                 value={loginId}
                 onChange={(e) => setLoginId(e.target.value)}
                 className="peer floating-input w-full bg-transparent border-b border-gray-800 focus:border-salon-gold py-4 px-1 text-white text-lg outline-none transition-all duration-300 placeholder-transparent"
-                placeholder="ID"
+                placeholder="E-mail"
                 autoComplete="off"
               />
               <label
                 htmlFor="designerId"
                 className="absolute left-1 top-4 text-gray-500 duration-300 transform origin-[0] peer-focus:text-salon-gold peer-focus:font-medium text-sm tracking-wide flex items-center gap-2 peer-focus:-translate-y-6 peer-focus:scale-85 peer-not-placeholder-shown:-translate-y-6 peer-not-placeholder-shown:scale-85"
               >
-                <Lock className="w-3 h-3" /> ID Number
+                <Lock className="w-3 h-3" /> E-mail
               </label>
             </div>
 
@@ -265,7 +265,7 @@ export default function Home() {
             <button
               type="submit"
               disabled={isLoading}
-              className="relative w-full overflow-hidden bg-gradient-to-r from-salon-gold via-[#F3E5AB] to-salon-gold text-black font-bold py-4 rounded-lg shadow-[0_0_20px_rgba(212,175,55,0.3)] transform hover:-translate-y-[2px] transition-all duration-300 group mt-8 disabled:opacity-70 disabled:cursor-not-allowed"
+              className="relative w-full overflow-hidden bg-gradient-to-r from-salon-gold via-[#F3E5AB] to-salon-gold text-black font-bold py-4 rounded-lg shadow-[0_0_20px_rgba(212,175,55,0.3)] transform hover:-translate-y-[2px] transition-all duration-300 group mt-3 disabled:opacity-70 disabled:cursor-not-allowed"
             >
               <span className="absolute inset-0 w-full h-full bg-gradient-to-r from-transparent via-white/40 to-transparent -translate-x-full group-hover:animate-shimmer" />
               <div className="flex items-center justify-center gap-3 relative z-10">
@@ -287,7 +287,7 @@ export default function Home() {
             <button
               type="button"
               onClick={() => router.push('/signup')}
-              className="w-full mt-3 lg:mt-4 bg-white/10 hover:bg-white/20 text-white font-medium py-2 lg:py-3 rounded-lg transition-colors border border-white/10 uppercase tracking-widest text-xs"
+              className="w-full mt-0 bg-white/10 hover:bg-white/20 text-white font-medium py-2 lg:py-3 rounded-lg transition-colors border border-white/10 uppercase tracking-widest text-xs"
             >
               사용자 등록 (User Registration)
             </button>
